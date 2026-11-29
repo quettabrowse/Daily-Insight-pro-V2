@@ -2,10 +2,30 @@ name: Daily Insight Pro V2 (Manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "draft = আগে Draft হবে | live = সরাসরি প্রকাশ"
+        type: choice
+        options:
+          - draft
+          - live
+        default: draft
+      custom_topic:
+        description: "নিজের বিষয় দিতে চাইলে লেখো (খালি রাখলে অটো খবর)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-insight-v2
+  cancel-in-progress: false
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -13,13 +33,15 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install dependencies
         run: pip install -r requirements.txt
 
       - name: Run V2 Bot
         env:
+          PUBLISH_MODE: ${{ github.event.inputs.mode || 'draft' }}
+          CUSTOM_TOPIC: ${{ github.event.inputs.custom_topic }}
           BLOGGER_BLOG_ID: ${{ secrets.BLOGGER_BLOG_ID }}
           BLOGGER_CLIENT_ID: ${{ secrets.BLOGGER_CLIENT_ID }}
           BLOGGER_CLIENT_SECRET: ${{ secrets.BLOGGER_CLIENT_SECRET }}
@@ -31,4 +53,11 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python worker.py
-        
+
+      - name: Save images to repo
+        continue-on-error: true
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add images/ || true
+          git diff --staged --quiet || (git commit -m "Add post image [skip ci]" && git push)
